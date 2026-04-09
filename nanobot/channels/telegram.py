@@ -619,12 +619,21 @@ class TelegramChannel(BaseChannel):
             except Exception as e:
                 logger.warning("Stream initial send failed: {}", e)
                 raise  # Let ChannelManager handle retry
-        elif (now - buf.last_edit) >= self.config.stream_edit_interval:
+        elif (now - buf.last_edit) >= self._STREAM_EDIT_INTERVAL:
+            # Rolling window: 항상 가장 최근 4000자만 보여줌
+            if len(buf.text) > TELEGRAM_MAX_MESSAGE_LEN:
+                # 앞부분을 잘라서 최신 내용만 유지 (rolling)
+                rolling_text = buf.text[-TELEGRAM_MAX_MESSAGE_LEN:]
+                log_msg = f"[!] Rolling edit: keeping last {len(rolling_text)} chars (total {len(buf.text)})"
+                logger.debug(log_msg)
+            else:
+                rolling_text = buf.text
+
             try:
                 await self._call_with_retry(
                     self._app.bot.edit_message_text,
                     chat_id=int_chat_id, message_id=buf.message_id,
-                    text=buf.text,
+                    text=rolling_text,
                 )
                 buf.last_edit = now
             except Exception as e:
@@ -1073,3 +1082,4 @@ class TelegramChannel(BaseChannel):
             return "".join(Path(filename).suffixes)
 
         return ""
+
